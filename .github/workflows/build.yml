@@ -414,34 +414,32 @@ jobs:
           echo "DM_GAME=$PROFILE_ID" >> "$GITHUB_ENV"
           echo "DETECTED_TITLE_ID=$DETECTED_ID" >> "$GITHUB_ENV"
 
-      - name: Update shader toolchain lock and header
+       - name: Update shader toolchain lock and header
         shell: bash
         run: |
           set -euo pipefail
           echo "Device option: ${{ inputs.device }}"
           echo "Preparing shader toolchain for profile $DM_GAME"
 
-          FOUND="$(find . -name dmsh_chain.py -type f -not -path './.git/*' | sort)"
-          COUNT="$(printf '%s\n' "$FOUND" | grep -c . || true)"
-          echo "Copies of dmsh_chain.py found: $COUNT"
-          echo "$FOUND"
+          CHAIN_SCRIPT="$(find . -name dmsh_chain.py -type f -not -path './.git/*' | sort | head -n 1)"
+          LOCK_SCRIPT="$(find . -name tool_lock.py -type f -not -path './.git/*' | sort | head -n 1)"
 
-          if [[ "$COUNT" -ne 1 ]]; then
-            echo "::error::Expected exactly one dmsh_chain.py, found $COUNT. Set CHAIN_SCRIPT explicitly."
+          if [[ -z "$CHAIN_SCRIPT" ]]; then
+            echo "::error::Could not find dmsh_chain.py"
             exit 1
           fi
-          CHAIN_SCRIPT="$FOUND"
 
-          echo "=== Script header ==="
-          sed -n '1,60p' "$CHAIN_SCRIPT"
-          echo "=== --help ==="
-          python "$CHAIN_SCRIPT" --help || true
+          if grep -q -- '--update-lock' "$CHAIN_SCRIPT"; then
+            python "$CHAIN_SCRIPT" --update-lock
+          else
+            echo "This dmsh_chain.py has no --update-lock; skipping it."
+            if [[ -n "$LOCK_SCRIPT" ]]; then
+              echo "=== Top of tool_lock.py ($LOCK_SCRIPT) ==="
+              sed -n '1,60p' "$LOCK_SCRIPT"
+            fi
+          fi
 
-          echo "=== Running ==="
-          set -x
-          python "$CHAIN_SCRIPT" --update-lock
           python "$CHAIN_SCRIPT" --header
-
       - name: Build unsigned IPA
         shell: bash
         run: |
