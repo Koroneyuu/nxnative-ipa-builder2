@@ -459,6 +459,26 @@ jobs:
 
           python "$CHAIN_SCRIPT" --header
 
+      - name: Select Xcode with the tested Metal compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Installed Xcode versions:"
+          ls -d /Applications/Xcode*.app || true
+          echo "Currently selected: $(xcode-select -p)"
+
+          WANTED="$(ls -d /Applications/Xcode_27.2*.app /Applications/Xcode-27.2*.app 2>/dev/null | head -n 1 || true)"
+          if [[ -n "$WANTED" ]]; then
+            echo "Using $WANTED"
+            echo "DEVELOPER_DIR=$WANTED/Contents/Developer" >> "$GITHUB_ENV"
+            DEVELOPER_DIR="$WANTED/Contents/Developer" xcodebuild -downloadComponent MetalToolchain \
+              || echo "::warning::Metal toolchain download failed."
+            echo "ALLOW_OTHER_METAL_FLAG=" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Xcode 27.2 is not installed on this runner. Building with the selected Xcode's Metal compiler (--allow-other-metal); this compiler is untested by nxnative."
+            echo "ALLOW_OTHER_METAL_FLAG=--allow-other-metal" >> "$GITHUB_ENV"
+          fi
+
       - name: Build unsigned IPA
         shell: bash
         run: |
@@ -471,7 +491,8 @@ jobs:
           python scripts/build_ipa_from_nsp.py \
             "$GAME_DIR" \
             -k "$WORK/prod.keys" \
-            -o "$OUTPUT"
+            -o "$OUTPUT" \
+            ${ALLOW_OTHER_METAL_FLAG:-}
 
           if [[ ! -s "$OUTPUT" ]]; then
             echo "::error::IPA build did not produce an output file."
