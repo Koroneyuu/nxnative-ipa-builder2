@@ -59,6 +59,24 @@ jobs:
           python -m pip install \
             lz4 "capstone>=5,<6" fonttools zbic backports.zstd gdown
 
+          # The build reported using the python.org framework Python, which is a
+          # different interpreter from the one setup-python installs. Install
+          # the same modules into it too.
+          FRAMEWORK_PY="/Library/Frameworks/Python.framework/Versions/3.13/bin/python"
+          PKGS=(lz4 "capstone>=5,<6" fonttools zbic backports.zstd)
+          if [[ -x "$FRAMEWORK_PY" ]]; then
+            "$FRAMEWORK_PY" -m pip install "${PKGS[@]}" \
+              || sudo "$FRAMEWORK_PY" -m pip install "${PKGS[@]}"
+            "$FRAMEWORK_PY" -c "import zbic, lz4, capstone, fontTools; print('framework python modules OK')"
+          else
+            echo "No framework Python at $FRAMEWORK_PY; skipping."
+          fi
+
+          echo "Python in use: $(command -v python)"
+          python --version
+          python -m pip show zbic
+          python -c "import zbic, lz4, capstone, fontTools; print('python modules OK')"
+
       - name: Download game files and keys
         env:
           GAME_URL: ${{ secrets.Game_URL }}
@@ -449,6 +467,7 @@ jobs:
           GAME_DIR="$RUNNER_TEMP/GameFiles"
           OUTPUT="$RUNNER_TEMP/NxNative.ipa"
 
+          echo "Python in use: $(command -v python)"
           python scripts/build_ipa_from_nsp.py \
             "$GAME_DIR" \
             -k "$WORK/prod.keys" \
