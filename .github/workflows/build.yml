@@ -22,7 +22,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 360
 
     steps:
@@ -467,17 +467,23 @@ jobs:
           ls -d /Applications/Xcode*.app || true
           echo "Currently selected: $(xcode-select -p)"
 
-          WANTED="$(ls -d /Applications/Xcode_27.2*.app /Applications/Xcode-27.2*.app 2>/dev/null | head -n 1 || true)"
-          if [[ -n "$WANTED" ]]; then
-            echo "Using $WANTED"
-            echo "DEVELOPER_DIR=$WANTED/Contents/Developer" >> "$GITHUB_ENV"
-            DEVELOPER_DIR="$WANTED/Contents/Developer" xcodebuild -downloadComponent MetalToolchain \
-              || echo "::warning::Metal toolchain download failed."
-            echo "ALLOW_OTHER_METAL_FLAG=" >> "$GITHUB_ENV"
-          else
-            echo "::warning::Xcode 27.2 is not installed on this runner. Building with the selected Xcode's Metal compiler (--allow-other-metal); this compiler is untested by nxnative."
-            echo "ALLOW_OTHER_METAL_FLAG=--allow-other-metal" >> "$GITHUB_ENV"
+          WANTED="$(ls -d /Applications/Xcode_27.2*.app 2>/dev/null | sort -V | tail -n 1 || true)"
+          ALLOW_FLAG=""
+          if [[ -z "$WANTED" ]]; then
+            WANTED="$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -n 1 || true)"
+            ALLOW_FLAG="--allow-other-metal"
           fi
+
+          if [[ -z "$WANTED" ]]; then
+            echo "::error::No Xcode 27 found on this runner. This build needs the Xcode 27 SDK; runs-on must be xcode-27."
+            exit 1
+          fi
+
+          echo "Using $WANTED (extra flag: '${ALLOW_FLAG}')"
+          echo "DEVELOPER_DIR=$WANTED/Contents/Developer" >> "$GITHUB_ENV"
+          echo "ALLOW_OTHER_METAL_FLAG=$ALLOW_FLAG" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$WANTED/Contents/Developer" xcodebuild -downloadComponent MetalToolchain \
+            || echo "::warning::Metal toolchain download failed."
 
       - name: Build unsigned IPA
         shell: bash
